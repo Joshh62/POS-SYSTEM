@@ -177,6 +177,7 @@ class FakeSession:
 def auth_user(role="admin"):
     return SimpleNamespace(
         username="tenant-admin",
+        user_id=1,
         role=role,
         is_active=True,
         business_id=17 if role != "superadmin" else None,
@@ -191,7 +192,7 @@ def test_existing_token_is_blocked_and_expiry_is_persisted(monkeypatch):
     monkeypatch.setattr(
         dependencies,
         "decode_access_token",
-        lambda *args, **kwargs: {"sub": user.username},
+        lambda *args, **kwargs: {"sub": user.username, "user_id": user.user_id, "role": user.role, "business_id": user.business_id, "branch_id": user.branch_id},
     )
 
     with pytest.raises(HTTPException) as exc:
@@ -209,7 +210,7 @@ def test_active_tenant_request_remains_unchanged(monkeypatch):
     monkeypatch.setattr(
         dependencies,
         "decode_access_token",
-        lambda *args, **kwargs: {"sub": user.username},
+        lambda *args, **kwargs: {"sub": user.username, "user_id": user.user_id, "role": user.role, "business_id": user.business_id, "branch_id": user.branch_id},
     )
 
     assert dependencies.get_current_user(token="token", db=db) is user
@@ -222,7 +223,7 @@ def test_superadmin_bypasses_tenant_subscription_lookup(monkeypatch):
     monkeypatch.setattr(
         dependencies,
         "decode_access_token",
-        lambda *args, **kwargs: {"sub": user.username},
+        lambda *args, **kwargs: {"sub": user.username, "user_id": user.user_id, "role": user.role, "business_id": user.business_id, "branch_id": user.branch_id},
     )
 
     assert dependencies.get_current_user(token="token", db=db) is user
@@ -236,7 +237,7 @@ def test_expired_tenant_can_authenticate_for_billing_only(monkeypatch):
     monkeypatch.setattr(
         dependencies,
         "decode_access_token",
-        lambda *args, **kwargs: {"sub": user.username},
+        lambda *args, **kwargs: {"sub": user.username, "user_id": user.user_id, "role": user.role, "business_id": user.business_id, "branch_id": user.branch_id},
     )
 
     assert dependencies.get_current_user_for_billing(token="token", db=db) is user
@@ -251,7 +252,7 @@ def test_expired_tenant_stays_blocked_from_normal_app_access(monkeypatch):
     monkeypatch.setattr(
         dependencies,
         "decode_access_token",
-        lambda *args, **kwargs: {"sub": user.username},
+        lambda *args, **kwargs: {"sub": user.username, "user_id": user.user_id, "role": user.role, "business_id": user.business_id, "branch_id": user.branch_id},
     )
 
     with pytest.raises(HTTPException) as exc:

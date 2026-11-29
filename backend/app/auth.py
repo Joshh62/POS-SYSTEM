@@ -37,6 +37,8 @@ def decode_access_token(token: str) -> dict:
     payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]})
     if not isinstance(payload.get("sub"), str) or not payload["sub"].strip():
         raise jwt.InvalidTokenError("Invalid subject")
+    if type(payload.get("exp")) is not int:
+        raise jwt.InvalidTokenError("Invalid expiration")
     return payload
 
 

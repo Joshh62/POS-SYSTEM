@@ -6,7 +6,7 @@ from typing import List
 
 from app.database import get_db
 from app import models
-from app.auth import decode_access_token
+from app.auth import decode_access_token, tenant_context
 from app.utils.subscriptions import reconcile_business_subscription
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
@@ -18,7 +18,7 @@ def _resolve_current_user(token: str, db: Session, allow_expired: bool = False) 
     try:
         payload = decode_access_token(token)
         username: str = payload.get("sub")
-        if username is None:
+        if username is None or tenant_context(payload) == -1:
             raise HTTPException(status_code=401, detail="Invalid token")
     except InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
@@ -26,6 +26,10 @@ def _resolve_current_user(token: str, db: Session, allow_expired: bool = False) 
     user = db.query(models.User).filter(models.User.username == username).first()
     if user is None:
         raise HTTPException(status_code=401, detail="User not found")
+    if (payload.get("user_id") != user.user_id or payload.get("role") != user.role
+            or payload.get("business_id") != user.business_id
+            or payload.get("branch_id") != user.branch_id):
+        raise HTTPException(status_code=401, detail="Session changed. Please log in again.")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account disabled")
 
