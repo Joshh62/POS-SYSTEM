@@ -47,6 +47,11 @@ jobs:
           python -m pip install -r requirements-dev.txt
           python -m pip check
           python -m pip freeze
+      - name: Audit resolved application dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/dependency-audit"
+          "$RUNNER_TEMP/dependency-audit/bin/python" -m pip install pip-audit
+          "$RUNNER_TEMP/dependency-audit/bin/python" -m pip_audit --requirement constraints.txt --no-deps --disable-pip
       - name: Verify startup paths
         run: python -m pytest -q tests/test_application_startup.py
       - name: Compile backend
