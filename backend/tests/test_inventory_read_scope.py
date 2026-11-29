@@ -1,3 +1,4 @@
+import os
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -10,29 +11,45 @@ from app import models
 from app.routers import inventory
 
 
-@pytest.fixture
-def seeded():
-    engine = create_engine("sqlite://")
-    # Only the tables needed by these read queries; no production connection.
-    tables = [models.Business.__table__, models.Branch.__table__,
-              models.Product.__table__, models.BranchInventory.__table__,
-              models.InventoryBatch.__table__]
-    models.Base.metadata.create_all(engine, tables=tables)
-    with Session(engine) as db:
-        db.add_all([models.Business(business_id=i, name=f"Test {i}") for i in (1, 2, 3)])
-        db.flush()
-        db.add_all([models.Branch(branch_id=i, business_id=b, name=f"Branch {i}")
-                    for i, b in ((10, 1), (11, 1), (20, 2))])
-        db.add_all([models.Product(product_id=i, business_id=b, product_name=f"Product {i}")
-                    for i, b in ((100, 1), (200, 2))])
-        db.flush()
-        for branch, product in ((10, 100), (11, 100), (20, 200), (10, 200)):
-            db.add(models.BranchInventory(branch_id=branch, product_id=product, stock_quantity=2))
-            db.add(models.InventoryBatch(branch_id=branch, product_id=product, quantity=2,
-                                         expiry_date=date.today()-timedelta(days=2)))
-        db.commit()
-        yield db
+@pytest.fixture(scope="module")
+def pg_engine():
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL required for inventory read assurance")
+    engine = create_engine(url)
+    models.Base.metadata.drop_all(engine)
+    models.Base.metadata.create_all(engine)
+    yield engine
+    models.Base.metadata.drop_all(engine)
     engine.dispose()
+
+
+@pytest.fixture
+def seeded(pg_engine):
+    with pg_engine.connect() as connection:
+        outer = connection.begin()
+        db = Session(bind=connection, join_transaction_mode="create_savepoint")
+        try:
+            yield from seed(db)
+        finally:
+            db.close()
+            outer.rollback()
+
+
+def seed(db):
+    db.add_all([models.Business(business_id=i, name=f"Test {i}") for i in (1, 2, 3)])
+    db.flush()
+    db.add_all([models.Branch(branch_id=i, business_id=b, name=f"Branch {i}")
+                for i, b in ((10, 1), (11, 1), (20, 2))])
+    db.add_all([models.Product(product_id=i, business_id=b, product_name=f"Product {i}")
+                for i, b in ((100, 1), (200, 2))])
+    db.flush()
+    for branch, product in ((10, 100), (11, 100), (20, 200), (10, 200)):
+        db.add(models.BranchInventory(branch_id=branch, product_id=product, stock_quantity=2))
+        db.add(models.InventoryBatch(branch_id=branch, product_id=product, quantity=2,
+                                     expiry_date=date.today()-timedelta(days=2)))
+    db.commit()
+    yield db
 
 
 def actor(role, business=1, branch=10):
