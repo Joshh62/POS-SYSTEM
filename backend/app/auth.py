@@ -34,17 +34,24 @@ def create_access_token(data: dict) -> str:
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 def decode_access_token(token: str) -> dict:
-    payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]})
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]})
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise jwt.InvalidTokenError("Invalid token claims") from exc
     if not isinstance(payload.get("sub"), str) or not payload["sub"].strip():
         raise jwt.InvalidTokenError("Invalid subject")
-    if type(payload.get("exp")) is not int:
-        raise jwt.InvalidTokenError("Invalid expiration")
+    for field in ("exp", "iat", "nbf"):
+        if field in payload and type(payload[field]) is not int:
+            raise jwt.InvalidTokenError("Invalid temporal claim")
     return payload
 
 
 def tenant_context(payload: dict) -> int:
     user_id = payload.get("user_id")
     if type(user_id) is not int or user_id <= 0:
+        return -1
+    branch_id = payload.get("branch_id")
+    if branch_id is not None and (type(branch_id) is not int or branch_id <= 0):
         return -1
     role = payload.get("role")
     if role == "superadmin":

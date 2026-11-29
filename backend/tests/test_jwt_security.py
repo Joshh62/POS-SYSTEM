@@ -117,3 +117,33 @@ def test_invalid_startup_configuration(overrides):
     result = subprocess.run([sys.executable, "-c", "import app.auth"], env=env,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode != 0
+
+
+@pytest.mark.parametrize("field", ["exp", "iat", "nbf"])
+@pytest.mark.parametrize("value", [None, [], {}, True, 1.5, "9999999999"])
+def test_malformed_temporal_claims(field, value):
+    with pytest.raises(jwt.InvalidTokenError):
+        decode_access_token(sign(claims(**{field: value})))
+
+
+@pytest.mark.parametrize("value", [True, 18.0, "18", [], {}, 0, -1])
+def test_invalid_branch_claim(value):
+    assert tenant_context(claims(branch_id=value)) == -1
+
+
+def test_malformed_token_middleware_fails_closed():
+    app = FastAPI()
+    app.add_middleware(RLSMiddleware)
+    @app.get("/")
+    async def endpoint(request: Request):
+        return {"context": get_rls_business_id()}
+    client = TestClient(app)
+    for payload in (claims(exp=[]), claims(iat={}), claims(nbf=None), claims(branch_id=True)):
+        response = client.get("/", headers={"Authorization": "Bearer " + sign(payload)})
+        assert response.status_code == 200
+        assert response.json() == {"context": -1}
+
+
+def test_valid_superadmin_token():
+    payload = claims(role="superadmin", business_id=None, branch_id=None)
+    assert tenant_context(decode_access_token(sign(payload))) == 0
