@@ -4,11 +4,11 @@ on:
   push:
     branches: [master]
   pull_request:
-    branches: [master]
+    branches: [master, fix/backend-release-reproducibility-2026-11-29]
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -35,11 +35,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version-file: backend/.python-version
           cache: pip
-          cache-dependency-path: backend/requirements-dev.txt
+          cache-dependency-path: |
+            backend/requirements-dev.txt
+            backend/requirements.txt
+            backend/constraints.txt
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: |
+          python --version
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+          python -m pip freeze
+          python -c 'from importlib.metadata import distributions; assert not ({"python-jose", "ecdsa"} & {d.metadata["Name"].lower() for d in distributions()})'
+      - name: Audit resolved application dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/dependency-audit"
+          "$RUNNER_TEMP/dependency-audit/bin/python" -m pip install pip-audit==2.10.1
+          "$RUNNER_TEMP/dependency-audit/bin/python" -m pip_audit --requirement constraints.txt --no-deps --disable-pip
+          python -m pip freeze > "$RUNNER_TEMP/resolved-backend.txt"
+          "$RUNNER_TEMP/dependency-audit/bin/python" -m pip_audit --requirement "$RUNNER_TEMP/resolved-backend.txt" --no-deps --disable-pip
+      - name: Verify startup paths
+        run: python -m pytest -q tests/test_application_startup.py
       - name: Compile backend
         run: python -m compileall -q app tests alembic
       - name: Migrate fresh PostgreSQL database
