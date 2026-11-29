@@ -189,8 +189,8 @@ def test_existing_token_is_blocked_and_expiry_is_persisted(monkeypatch):
     tenant = business(trial_ends_at=NOW - timedelta(seconds=1))
     db = FakeSession(user, tenant)
     monkeypatch.setattr(
-        dependencies.jwt,
-        "decode",
+        dependencies,
+        "decode_access_token",
         lambda *args, **kwargs: {"sub": user.username},
     )
 
@@ -207,8 +207,8 @@ def test_active_tenant_request_remains_unchanged(monkeypatch):
     tenant = business(trial_ends_at=utcnow() + timedelta(days=1))
     db = FakeSession(user, tenant)
     monkeypatch.setattr(
-        dependencies.jwt,
-        "decode",
+        dependencies,
+        "decode_access_token",
         lambda *args, **kwargs: {"sub": user.username},
     )
 
@@ -220,8 +220,8 @@ def test_superadmin_bypasses_tenant_subscription_lookup(monkeypatch):
     user = auth_user(role="superadmin")
     db = FakeSession(user, None)
     monkeypatch.setattr(
-        dependencies.jwt,
-        "decode",
+        dependencies,
+        "decode_access_token",
         lambda *args, **kwargs: {"sub": user.username},
     )
 
@@ -234,8 +234,8 @@ def test_expired_tenant_can_authenticate_for_billing_only(monkeypatch):
     tenant = business(trial_ends_at=NOW - timedelta(seconds=1))
     db = FakeSession(user, tenant)
     monkeypatch.setattr(
-        dependencies.jwt,
-        "decode",
+        dependencies,
+        "decode_access_token",
         lambda *args, **kwargs: {"sub": user.username},
     )
 
@@ -249,8 +249,8 @@ def test_expired_tenant_stays_blocked_from_normal_app_access(monkeypatch):
     tenant = business(trial_ends_at=NOW - timedelta(seconds=1))
     db = FakeSession(user, tenant)
     monkeypatch.setattr(
-        dependencies.jwt,
-        "decode",
+        dependencies,
+        "decode_access_token",
         lambda *args, **kwargs: {"sub": user.username},
     )
 

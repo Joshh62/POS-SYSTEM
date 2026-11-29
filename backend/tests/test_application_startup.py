@@ -10,7 +10,7 @@ import pytest
 def test_application_import_with_sentry(enabled):
     env = os.environ.copy()
     env["DATABASE_URL"] = "postgresql://test:test@127.0.0.1:1/test"
-    env["SECRET_KEY"] = "synthetic-startup-test-only"
+    env["SECRET_KEY"] = "synthetic-startup-test-only-not-production"
     env["SENTRY_DSN"] = "http://public@127.0.0.1:1/1" if enabled else ""
     script = """
 import sentry_sdk
@@ -46,7 +46,7 @@ def test_uvicorn_lifespan_and_http(enabled):
     # No inherited provider credentials or production database configuration.
     env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP") if k in os.environ}
     env.update(DATABASE_URL="postgresql://test:test@127.0.0.1:1/test",
-               SECRET_KEY="synthetic-startup-test-only",
+               SECRET_KEY="synthetic-startup-test-only-not-production",
                SENTRY_DSN="http://public@127.0.0.1:1/1" if enabled else "")
     script = """
 import asyncio

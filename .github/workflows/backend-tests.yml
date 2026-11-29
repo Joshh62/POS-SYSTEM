@@ -4,7 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
-    branches: [master]
+    branches: [master, fix/backend-release-reproducibility-2026-11-29]
 
 jobs:
   test:
@@ -47,6 +47,7 @@ jobs:
           python -m pip install -r requirements-dev.txt
           python -m pip check
           python -m pip freeze
+          python -c 'from importlib.metadata import distributions; assert not ({"python-jose", "ecdsa"} & {d.metadata["Name"].lower() for d in distributions()})'
       - name: Audit resolved application dependencies
         run: |
           python -m venv "$RUNNER_TEMP/dependency-audit"

@@ -1,12 +1,12 @@
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
-from jose import jwt, JWTError
+from jwt import InvalidTokenError
 from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
 from app import models
-from app.auth import SECRET_KEY, ALGORITHM
+from app.auth import decode_access_token
 from app.utils.subscriptions import reconcile_business_subscription
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
@@ -16,11 +16,11 @@ SUPERADMIN_ROLE = "superadmin"
 
 def _resolve_current_user(token: str, db: Session, allow_expired: bool = False) -> models.User:
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = decode_access_token(token)
         username: str = payload.get("sub")
         if username is None:
             raise HTTPException(status_code=401, detail="Invalid token")
-    except JWTError:
+    except InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
 
     user = db.query(models.User).filter(models.User.username == username).first()
