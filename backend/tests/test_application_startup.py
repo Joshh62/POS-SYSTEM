@@ -25,8 +25,12 @@ def isolated_init(*args, **kwargs):
     return original(*args, **kwargs)
 sentry_sdk.init = isolated_init
 from app.main import app
-assert any(route.path == "/live" for route in app.routes)
-assert any(route.path == "/health" for route in app.routes)
+from fastapi.testclient import TestClient
+client = TestClient(app)
+response = client.get("/live")
+assert response.status_code == 200
+assert response.json()["status"] == "ok"
+assert "/health" in app.openapi()["paths"]
 """
     result = subprocess.run(
         [sys.executable, "-c", script], env=env,
