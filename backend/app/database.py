@@ -85,6 +85,10 @@ def set_rls_business_id(business_id: int):
     return _rls_business_id.set(business_id)
 
 
+def reset_rls_business_id(token):
+    _rls_business_id.reset(token)
+
+
 def get_rls_business_id() -> int:
     return _rls_business_id.get()
 

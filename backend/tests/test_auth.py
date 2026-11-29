@@ -1,4 +1,4 @@
-from jose import jwt
+import jwt
 
 from app.auth import ALGORITHM, SECRET_KEY, create_access_token, hash_password, verify_password
 
