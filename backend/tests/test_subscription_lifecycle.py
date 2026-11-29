@@ -260,3 +260,22 @@ def test_expired_tenant_stays_blocked_from_normal_app_access(monkeypatch):
 
     assert exc.value.status_code == 403
     assert tenant.subscription_status == "expired"
+
+
+@pytest.mark.parametrize("field,value", [("user_id", 2), ("role", "superadmin"),
+    ("business_id", 99), ("branch_id", 99)])
+@pytest.mark.parametrize("billing", [False, True])
+def test_stale_signed_identity_rejected(field, value, billing):
+    from app.auth import create_access_token
+    user = auth_user()
+    db = FakeSession(user, business())
+    payload = {"sub": user.username, "user_id": user.user_id, "role": user.role,
+               "business_id": user.business_id, "branch_id": user.branch_id}
+    payload[field] = value
+    token = create_access_token(payload)
+    resolver = dependencies.get_current_user_for_billing if billing else dependencies.get_current_user
+    with pytest.raises(HTTPException) as exc:
+        resolver(token=token, db=db)
+    assert exc.value.status_code == 401
+    assert db.queries == [models.User]
+    assert db.commits == 0
