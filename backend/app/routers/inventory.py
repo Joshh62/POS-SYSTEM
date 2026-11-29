@@ -57,20 +57,43 @@ def _rollback_http(db: Session, exc: HTTPException):
 
 
 # ── Branch resolver ───────────────────────────────────────────────────────────
-def _resolve_branch_ids(user, branch_id_param: Optional[int], db: Session) -> list[int]:
+def _resolve_branch_ids(user, branch_id_param: Optional[int], db: Session) -> Optional[list[int]]:
+    # None explicitly represents platform-wide superadmin read access.
+    # An empty list always represents no authorized branches.
     if user.role == SUPERADMIN_ROLE:
-        return [branch_id_param] if branch_id_param else []
-    if user.role == "admin":
-        all_ids = [
-            b.branch_id for b in
-            db.query(models.Branch).filter(
-                models.Branch.business_id == user.business_id
-            ).all()
-        ]
-        if branch_id_param and branch_id_param in all_ids:
-            return [branch_id_param]
-        return all_ids
-    return [user.branch_id]
+        return [branch_id_param] if branch_id_param is not None else None
+    if user.role not in ("admin", "manager") or not user.business_id:
+        raise HTTPException(status_code=403, detail="Business scope is required")
+    query = db.query(models.Branch).filter(
+        models.Branch.business_id == user.business_id
+    )
+    selected = user.branch_id if user.role == "manager" else branch_id_param
+    if user.role == "manager" and not selected:
+        raise HTTPException(status_code=403, detail="Branch scope is required")
+    if selected is not None:
+        if query.filter(models.Branch.branch_id == selected).first() is None:
+            raise HTTPException(status_code=403, detail="Not authorized for this branch")
+        return [selected]
+    return [branch.branch_id for branch in query.all()]
+
+
+def _scope_inventory_read(query, row_model, ids):
+    ownership = (
+        models.Branch.__table__.join(
+            models.Product.__table__,
+            models.Branch.business_id == models.Product.business_id,
+        ).select()
+        .where(
+            models.Branch.branch_id == row_model.branch_id,
+            models.Product.product_id == row_model.product_id,
+        )
+        .correlate(row_model.__table__)
+        .exists()
+    )
+    query = query.filter(ownership)
+    if ids is not None:
+        query = query.filter(row_model.branch_id.in_(ids))
+    return query
 
 
 # ── GET inventory ─────────────────────────────────────────────────────────────
@@ -82,8 +105,7 @@ def get_inventory(
 ):
     ids = _resolve_branch_ids(user, branch_id, db)
     q   = db.query(models.BranchInventory)
-    if ids:
-        q = q.filter(models.BranchInventory.branch_id.in_(ids))
+    q = _scope_inventory_read(q, models.BranchInventory, ids)
     return q.all()
 
 
@@ -99,8 +121,7 @@ def get_low_stock_products(
     q   = db.query(models.BranchInventory).filter(
         models.BranchInventory.stock_quantity <= threshold
     )
-    if ids:
-        q = q.filter(models.BranchInventory.branch_id.in_(ids))
+    q = _scope_inventory_read(q, models.BranchInventory, ids)
     return {"threshold": threshold, "low_stock_items": q.all()}
 
 
@@ -132,8 +153,7 @@ def get_expiring_batches(
         models.InventoryBatch.quantity > 0,
     )
 
-    if ids:
-        q = q.filter(models.InventoryBatch.branch_id.in_(ids))
+    q = _scope_inventory_read(q, models.InventoryBatch, ids)
 
     expired       = []
     expiring_soon = []
@@ -185,8 +205,7 @@ def get_product_batches(
         models.InventoryBatch.product_id == product_id,
         models.InventoryBatch.quantity   > 0,
     )
-    if ids:
-        q = q.filter(models.InventoryBatch.branch_id.in_(ids))
+    q = _scope_inventory_read(q, models.InventoryBatch, ids)
 
     batches = q.order_by(models.InventoryBatch.expiry_date.asc().nullslast()).all()
 
