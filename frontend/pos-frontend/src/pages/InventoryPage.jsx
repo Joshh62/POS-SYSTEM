@@ -21,6 +21,8 @@ export default function InventoryPage() {
 
   const [activeTab, setActiveTab] = useState("Stock levels");
   const [inventory, setInventory] = useState([]);
+  const [search, setSearch] = useState("");
+  const requestId = useRef(0);
   const [products,  setProducts]  = useState({});
   const [loading,   setLoading]   = useState(true);
   const [error,     setError]     = useState(null);
@@ -78,15 +80,21 @@ export default function InventoryPage() {
   }, [activeBranchId]);
 
   const fetchData = async () => {
+    const id = ++requestId.current;
     setLoading(true); setError(null);
     try {
-      const [inv, prod] = await Promise.all([getInventory(), getProducts(1, 500)]);
-      setInventory(Array.isArray(inv) ? inv : []);
+      const inv = await getInventory(null, { search: search.trim(), include_product: true });
+      if (id !== requestId.current) return;
+      const rows = Array.isArray(inv) ? inv : [];
+      setInventory(rows);
       const map = {};
-      (prod.data || []).forEach(p => { map[p.product_id] = p; });
+      rows.forEach(row => { map[row.product_id] = row; });
       setProducts(map);
-    } catch { setError("Failed to load inventory."); }
-    finally { setLoading(false); }
+    } catch {
+      if (id === requestId.current) setError("Failed to load inventory.");
+    } finally {
+      if (id === requestId.current) setLoading(false);
+    }
   };
 
   const fetchExpiry = async () => {
@@ -113,7 +121,12 @@ export default function InventoryPage() {
     } catch { /* silent */ }
   };
 
-  useEffect(() => { fetchData(); }, [activeBranchId]);
+  useEffect(() => {
+    ++requestId.current;
+    setLoading(true);
+    const timer = setTimeout(fetchData, search.trim() ? 250 : 0);
+    return () => { clearTimeout(timer); ++requestId.current; };
+  }, [activeBranchId, search]);
   useEffect(() => { if (activeTab === "Expiry alerts") fetchExpiry(); }, [activeTab, activeBranchId]);
   useEffect(() => { if (activeTab === "Receive stock") { fetchReceiveData(); setTimeout(() => barcodeInputRef.current?.focus(), 100); } }, [activeTab]);
 
@@ -272,11 +285,9 @@ export default function InventoryPage() {
   };
 
   const downloadBulkTemplate = async () => {
-    let productList = Object.values(products);
-    if (productList.length === 0) {
-      try { const prod = await getProducts(1, 500); productList = prod.data || []; }
-      catch { /* fall through */ }
-    }
+    let productList = [];
+    try { const prod = await getProducts(1, 500); productList = prod.data || []; }
+    catch { /* fall through */ }
     const sampleExpiry = new Date();
     sampleExpiry.setFullYear(sampleExpiry.getFullYear() + 1);
     const sampleExpiryStr = sampleExpiry.toISOString().split("T")[0];
@@ -323,6 +334,10 @@ export default function InventoryPage() {
       {/* ── Stock levels ── */}
       {activeTab === "Stock levels" && (
         <>
+          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+            <input type="search" aria-label="Search inventory" placeholder="Search product name or barcode" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
+            {search && <button type="button" onClick={() => setSearch("")} style={ghostBtn}>Clear</button>}
+          </div>
           {error   && <div style={errorBox}>{error}</div>}
           {loading && <div style={centreMsg}>Loading inventory...</div>}
           {!loading && !error && (
@@ -338,7 +353,7 @@ export default function InventoryPage() {
                 </thead>
                 <tbody>
                   {inventory.length === 0 ? (
-                    <tr><td colSpan={8} style={emptyTd}>No inventory records found.</td></tr>
+                    <tr><td colSpan={8} style={emptyTd}>{search.trim() ? "No matching products." : "No inventory records found."}</td></tr>
                   ) : inventory.map(item => {
                     const product = products[item.product_id];
                     const sb      = statusBadge(item);

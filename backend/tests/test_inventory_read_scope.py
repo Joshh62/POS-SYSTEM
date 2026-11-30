@@ -97,3 +97,24 @@ def test_invalid_scope_rejected(seeded, endpoint, user, selected):
     with pytest.raises(HTTPException) as exc:
         read(seeded, user, selected, endpoint)
     assert exc.value.status_code == 403
+
+
+def test_inventory_search_scope_and_metadata(seeded):
+    db = seeded
+    db.add_all([models.Product(product_id=i, business_id=1, product_name=f"Filler {i}")
+                for i in range(1000, 1501)])
+    db.add(models.Product(product_id=1501, business_id=1, product_name="Late Needle", barcode="ABC%123"))
+    db.flush()
+    db.add(models.BranchInventory(branch_id=10, product_id=1501, stock_quantity=7))
+    db.flush()
+    for term in ("nEeDlE", "ABC%123"):
+        rows = inventory.get_inventory(None, db, actor("admin"), search=term, include_product=True)
+        assert [(r["product_id"], r["product_name"], r["stock_quantity"]) for r in rows] == [(1501, "Late Needle", 7)]
+    assert inventory.get_inventory(None, db, actor("admin"), search="Product 200") == []
+    assert inventory.get_inventory(None, db, actor("admin", 2, 20), search="Needle") == []
+    assert inventory.get_inventory(None, db, actor("manager", 1, 11), search="Needle") == []
+    assert [r.product_id for r in inventory.get_inventory(None, db, actor("admin"), search="%")] == [1501]
+    assert inventory.get_inventory(None, db, actor("admin"), search="no match") == []
+    with pytest.raises(HTTPException) as exc:
+        inventory.get_inventory(20, db, actor("admin"), search="Needle")
+    assert exc.value.status_code == 403

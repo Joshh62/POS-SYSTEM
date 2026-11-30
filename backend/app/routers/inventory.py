@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy.orm import Session
-from sqlalchemy import func, and_
+from sqlalchemy import func, and_, or_
 from sqlalchemy.exc import IntegrityError
 from typing import Optional
 from datetime import datetime, date, timedelta
@@ -101,12 +101,26 @@ def _scope_inventory_read(query, row_model, ids):
 def get_inventory(
     branch_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
-    user=Depends(require_role(["admin", "manager"]))
+    user=Depends(require_role(["admin", "manager"])),
+    search: Optional[str] = None,
+    include_product: bool = False,
 ):
     ids = _resolve_branch_ids(user, branch_id, db)
-    q   = db.query(models.BranchInventory)
-    q = _scope_inventory_read(q, models.BranchInventory, ids)
-    return q.all()
+    q = _scope_inventory_read(db.query(models.BranchInventory), models.BranchInventory, ids)
+    if not search and not include_product:
+        return q.all()
+    q = q.join(models.Product, models.Product.product_id == models.BranchInventory.product_id)
+    term = (search or "").strip()
+    if term:
+        q = q.filter(or_(models.Product.product_name.icontains(term, autoescape=True),
+                         models.Product.barcode.icontains(term, autoescape=True)))
+    if not include_product:
+        return q.all()
+    return [dict(inventory_id=row.inventory_id, branch_id=row.branch_id,
+                 product_id=row.product_id, stock_quantity=row.stock_quantity,
+                 reorder_level=row.reorder_level, expiry_alert_days=row.expiry_alert_days,
+                 product_name=name, barcode=barcode)
+            for row, name, barcode in q.add_columns(models.Product.product_name, models.Product.barcode).all()]
 
 
 # ── GET low stock ─────────────────────────────────────────────────────────────
