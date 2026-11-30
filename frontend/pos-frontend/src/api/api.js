@@ -132,8 +132,8 @@ export const createCustomer   = async (data) => (await api.post("/customers/", d
 export const getCustomerSales = async (id) => (await api.get(`/customers/${id}/sales`)).data;
 
 // ── INVENTORY ─────────────────────────────────────────────────────────────────
-export const getInventory = async (branchId = null) => {
-  const params = { ...getActiveBranchParam() };
+export const getInventory = async (branchId = null, options = {}) => {
+  const params = { ...getActiveBranchParam(), ...options };
   if (branchId) params.branch_id = branchId;
   return (await api.get("/inventory/", { params })).data;
 };
