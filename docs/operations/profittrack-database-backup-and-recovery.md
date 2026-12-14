@@ -8,7 +8,7 @@ Complements [existing recovery procedure](profittrack-nonproduction-restore-test
 
 ## Policy
 
-Daily backup; internal RPO 24 hours and RTO 8 hours, neither demonstrated. Retain seven daily, four weekly and three monthly verified sets. Monthly isolated restore; quarterly application recovery exercise once established; additional backup before material migrations. Record missed freshness targets and escalate. Never prune the last known-good copy; promote weekly/monthly sets before pruning, and verify independent retention before deletion. Daily execution and secondary synchronization are not yet established.
+Daily backup; internal RPO 24 hours and RTO 8 hours, neither demonstrated. Retain seven daily, four weekly and three monthly verified sets. Proposed operating controls pending founder acceptance: monthly isolated restore; quarterly application recovery exercise once established; additional backup before material migrations. Record missed freshness targets and escalate. Never prune the last known-good copy; promote weekly/monthly sets before pruning, and verify independent retention before deletion. Daily execution and secondary synchronization are not yet established.
 
 ## Preconditions
 
@@ -24,12 +24,15 @@ Set PGHOST, PGPORT, PGDATABASE, PGUSER and PGSSLROOTCERT from approved private c
   : "${PGHOST:?}" "${PGPORT:?}" "${PGDATABASE:?}" "${PGUSER:?}" "${PGSSLROOTCERT:?}"
   export PGHOST PGPORT PGDATABASE PGUSER PGSSLROOTCERT
   export PGSSLMODE=verify-full
-  unset PGPASSWORD
+  unset PGPASSWORD PGSERVICE PGSERVICEFILE PGHOSTADDR PGPASSFILE PGOPTIONS
+  export PGOPTIONS="-c default_transaction_read_only=on"
   dir=/v/DatabaseBackups/ProfitTrack
-  test -d "$dir" && test -w "$dir"
+  test -d "$dir"
+  test -w "$dir"
   cd "$dir"
   archive="profittrack-production-$(date -u +%Y%m%dT%H%M%SZ).dump"
-  test ! -e "$archive" && test ! -e "$archive.sha256"
+  test ! -e "$archive"
+  test ! -e "$archive.sha256"
   pg_dump --format=custom --compress=6 --verbose --file="$(cygpath -w "$PWD/$archive")" -W
   test -s "$archive"
   pg_restore --list "$(cygpath -w "$PWD/$archive")" >/dev/null
