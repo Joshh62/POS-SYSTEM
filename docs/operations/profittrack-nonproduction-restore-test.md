@@ -161,3 +161,7 @@ location.
 PACL-009 may be updated only after execution evidence exists. Repository code,
 passing unit tests and this runbook establish a mechanism; they do not establish
 that a restore has occurred.
+
+## Logical archive recovery
+
+See [logical database backup and isolated recovery](profittrack-database-backup-and-recovery.md) for the bounded December 2026 local archive restoration and approved initial backup policy. This complements provider recovery; independent retention and full application recovery remain unverified.
